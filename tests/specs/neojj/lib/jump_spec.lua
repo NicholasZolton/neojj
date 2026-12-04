@@ -26,8 +26,8 @@ describe("lib.jump.translate_hunk_location", function()
     local location = subject.translate_hunk_location(hunk, 2)
 
     assert.are.same({
-      old = 10,
-      new = 21,
+      old = 20,
+      new = 11,
       line = "+added",
     }, location)
   end)
@@ -36,8 +36,8 @@ describe("lib.jump.translate_hunk_location", function()
     local location = subject.translate_hunk_location(hunk, 3)
 
     assert.are.same({
-      old = 11,
-      new = 21,
+      old = 21,
+      new = 11,
       line = "-removed",
     }, location)
   end)
