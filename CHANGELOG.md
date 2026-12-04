@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.10.1 (2026-12-04)
+
+## What's Changed
+* fix(renames): open and discard the exact file by @NicholasZolton in https://github.com/NicholasZolton/neojj/pull/70
+* fix(diff): show changes in renamed files by @atimofeev in https://github.com/NicholasZolton/neojj/pull/68
+* fix(navigation): visit renamed files at the correct path by @atimofeev in https://github.com/NicholasZolton/neojj/pull/69
+
+
+**Full Changelog**: https://github.com/NicholasZolton/neojj/compare/v1.10.0...v1.10.1
+
 ## 1.10.0 (2026-11-24)
 
 ## What's Changed
