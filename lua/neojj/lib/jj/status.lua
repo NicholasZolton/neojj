@@ -1,6 +1,5 @@
 ---@class NeojjStatus
 ---@field parse_diff_summary fun(lines: string[], root: string): NeojjFileItem[]
----@field parse_status_files fun(lines: string[], root: string): NeojjFileItem[]
 ---@field parse_status_lines fun(lines: string[]): NeojjStatusInfo
 ---@field parse_conflicts fun(lines: string[], root: string): NeojjConflictItem[]
 local M = {}
@@ -90,30 +89,6 @@ function M.parse_diff_summary(lines, root)
       table.insert(items, file_item(mode, name, root))
     end
   end
-  return items
-end
-
----Parse changed files from `jj status` output (the "Working copy changes:" section)
----@param lines string[]
----@param root string Workspace root for absolute paths
----@return NeojjFileItem[]
-function M.parse_status_files(lines, root)
-  local items = {}
-  local in_changes = false
-
-  for _, line in ipairs(lines) do
-    if line:match("^Working copy changes:") then
-      in_changes = true
-    elseif in_changes then
-      local mode, name = line:match("^(%a)%s+(.+)$")
-      if mode and name then
-        table.insert(items, file_item(mode, name, root))
-      else
-        in_changes = false
-      end
-    end
-  end
-
   return items
 end
 
@@ -226,11 +201,15 @@ function meta.update(state)
   local status_lines = jj_exec({ "jj", "--no-pager", "--color=never", "status" }, cwd)
   if status_lines then
     local parsed = M.parse_status_lines(status_lines)
-    local items = M.parse_status_files(status_lines, cwd)
-    for _, item in ipairs(items) do
-      if item.mode == "R" or item.mode == "C" then
-        items = read_diff_files(cwd, parsed.head.commit_id) or items
-        break
+    local items = {}
+    if vim.tbl_contains(status_lines, "Working copy changes:") then
+      local diff_files = read_diff_files(cwd, parsed.head.commit_id)
+      if diff_files then
+        items = diff_files
+      else
+        require("neojj.lib.notification").warn(
+          "Could not read changed file paths from jj; changed files are hidden"
+        )
       end
     end
     state.files.items = items

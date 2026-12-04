@@ -1,4 +1,5 @@
 local jj = require("neojj.lib.jj")
+local fileset = require("neojj.lib.jj.fileset")
 local notification = require("neojj.lib.notification")
 
 local api = vim.api
@@ -39,8 +40,8 @@ function M.translate_hunk_location(hunk, offset)
   end
 
   return {
-    old = M.adjust_row(hunk.disk_from, offset, hunk.lines, "+"),
-    new = M.adjust_row(hunk.index_from, offset, hunk.lines, "-"),
+    old = M.adjust_row(hunk.index_from, offset, hunk.lines, "+"),
+    new = M.adjust_row(hunk.disk_from, offset, hunk.lines, "-"),
     line = hunk.lines[offset] or "",
   }
 end
@@ -223,7 +224,7 @@ end
 function M.goto_file_in_commit_at(target_commit, path, cursor, reopen_cb)
   local file_contents = jj.cli.file_show
     .revision(target_commit)
-    .args(path)
+    .args("--", fileset.root_file(path))
     .call { hidden = true, trim = false, ignore_error = true }
   if not file_contents or file_contents.code ~= 0 then
     notification.error(("Unable to read %s at %s"):format(path, target_commit))

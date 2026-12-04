@@ -39,12 +39,15 @@ local function find_rename(items)
 end
 
 describe("rename paths", function()
-  local cwd, root, status, view, notify
+  local cwd, root, status, view, notify, confirm
   before_each(function()
     cwd = vim.fn.getcwd()
   end)
 
   after_each(function()
+    if confirm then
+      require("neojj.lib.input").get_permission = confirm
+    end
     if notify then
       vim.notify = notify
     end
@@ -67,8 +70,33 @@ describe("rename paths", function()
       end
     end
     vim.api.nvim_set_current_dir(cwd)
-    status, root, view, notify = nil, nil, nil, nil
+    status, root, view, notify, confirm = nil, nil, nil, nil, nil
   end)
+
+  local function open_status()
+    require("neojj").setup { disable_hint = true, kind = "split" }
+    require("neojj").open { cwd = root }
+
+    local files
+    assert.is_true(
+      vim.wait(5000, function()
+        status = Status.instance(root)
+        if not status or not status.buffer or not status.buffer:is_visible() then
+          return false
+        end
+        for _, section in ipairs(status.buffer.ui.item_index or {}) do
+          if section.name == "files" then
+            files = section.items
+            return true
+          end
+        end
+        return false
+      end),
+      "changed files did not render"
+    )
+    status.buffer:focus()
+    return files
+  end
 
   for _, colocated in ipairs { false, true } do
     for _, modified in ipairs { false, true } do
@@ -108,28 +136,7 @@ describe("rename paths", function()
       return
     end
     root = fixture(false, true)
-    require("neojj").setup { disable_hint = true, kind = "split" }
-    require("neojj").open { cwd = root }
-
-    local renamed
-    assert.is_true(
-      vim.wait(5000, function()
-        status = Status.instance(root)
-        if not status or not status.buffer or not status.buffer:is_visible() then
-          return false
-        end
-        for _, section in ipairs(status.buffer.ui.item_index or {}) do
-          if section.name == "files" then
-            renamed = find_rename(section.items)
-            return renamed ~= nil
-          end
-        end
-        return false
-      end),
-      "renamed file did not render"
-    )
-
-    status.buffer:focus()
+    local renamed = assert(find_rename(open_status()), "renamed file did not render")
     vim.api.nvim_win_set_cursor(0, { renamed.first, 0 })
     local head = require("neojj.lib.jj").repo.state.head
     local selection = chunks.select(status.buffer.ui, false, root, head.commit_id)
@@ -152,6 +159,48 @@ describe("rename paths", function()
     assert.are.same(before, vim.fn.readfile(root .. "/" .. source))
     assert.are.equal(0, vim.fn.filereadable(root .. "/" .. destination))
     assert.are.same({ "edited unrelated" }, vim.fn.readfile(root .. "/" .. unrelated))
+  end)
+
+  it("discards a newline-named file without touching its prefix or hiding a later rename", function()
+    if not harness.jj_available() then
+      pending("jj binary not available")
+      return
+    end
+    root = harness.prepare_repository()
+    local prefix = root .. "/a"
+    local name = "a\nb.txt"
+    local multiline = root .. "/" .. name
+    vim.fn.writefile({ "original prefix" }, prefix)
+    vim.fn.writefile({ "original newline" }, multiline)
+    local result = vim.system({ "jj", "new", "-m", "newline fixture" }, { cwd = root }):wait()
+    assert.are.equal(0, result.code, result.stderr)
+    assert.are.equal(0, vim.fn.rename(root .. "/b.txt", root .. "/z-renamed.txt"))
+    vim.fn.writefile({ "edited prefix" }, prefix)
+    vim.fn.writefile({ "edited newline" }, multiline)
+
+    local items = open_status()
+    assert.is_not_nil(find_rename(items), "the rename after the newline path did not render")
+    local item = assert(
+      vim.iter(items):find(function(file)
+        return file.name == name
+      end),
+      "status did not show the exact newline path"
+    )
+    vim.api.nvim_win_set_cursor(0, { item.first, 0 })
+    local input = require("neojj.lib.input")
+    confirm = input.get_permission
+    input.get_permission = function()
+      return true
+    end
+    vim.fn.maparg("x", "n", false, true).callback()
+    assert.is_true(
+      vim.wait(2000, function()
+        return vim.fn.readfile(multiline)[1] == "original newline"
+      end),
+      "the selected newline path was not restored"
+    )
+    assert.are.same({ "edited prefix" }, vim.fn.readfile(prefix))
+    assert.are.same({ "hello world" }, vim.fn.readfile(root .. "/z-renamed.txt"))
   end)
 
   it("does not jump to an existing file with the truncated name from a rename hunk", function()

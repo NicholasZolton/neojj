@@ -96,40 +96,37 @@ describe("jj status parser", function()
     end)
   end)
 
-  for _, parser in ipairs { "parse_diff_summary", "parse_status_files" } do
-    describe(parser .. " renames", function()
-      local function parse(line)
-        local lines = parser == "parse_status_files" and { "Working copy changes:", line } or { line }
-        return status[parser](lines, "/workspace")[1]
-      end
+  describe("parse_diff_summary renames", function()
+    local function parse(line)
+      return status.parse_diff_summary({ line }, "/workspace")[1]
+    end
 
-      for _, name in ipairs {
-        "rules/{old.yaml => new.yaml}",
-        "src/{old dir => new dir}/file.txt",
-        "{old => draft.txt => new.txt}",
-      } do
-        it("keeps an unresolved rename display-only: " .. name, function()
-          local item = parse("R " .. name)
-          assert.are.same({ name = name, mode = "R" }, item)
-          local diff = require("neojj.lib.jj.diff")
-          diff.build(item)
-          assert.are.same({}, item.diff.lines)
-          assert.are.same({}, diff.file_diff(item))
-        end)
-      end
-
-      it("preserves literal rename notation in ordinary filenames", function()
-        local item = parse("M {old => new}.txt")
-        assert.are.equal("{old => new}.txt", item.name)
-        assert.is_nil(item.original_name)
+    for _, name in ipairs {
+      "rules/{old.yaml => new.yaml}",
+      "src/{old dir => new dir}/file.txt",
+      "{old => draft.txt => new.txt}",
+    } do
+      it("keeps an unresolved rename display-only: " .. name, function()
+        local item = parse("R " .. name)
+        assert.are.same({ name = name, mode = "R" }, item)
+        local diff = require("neojj.lib.jj.diff")
+        diff.build(item)
+        assert.are.same({}, item.diff.lines)
+        assert.are.same({}, diff.file_diff(item))
       end)
+    end
 
-      it("keeps copy mutations guarded until their source scope is supported", function()
-        local item = parse("C {source => copy}.txt")
-        assert.are.same({ name = "{source => copy}.txt", mode = "C" }, item)
-      end)
+    it("preserves literal rename notation in ordinary filenames", function()
+      local item = parse("M {old => new}.txt")
+      assert.are.equal("{old => new}.txt", item.name)
+      assert.is_nil(item.original_name)
     end)
-  end
+
+    it("keeps copy mutations guarded until their source scope is supported", function()
+      local item = parse("C {source => copy}.txt")
+      assert.are.same({ name = "{source => copy}.txt", mode = "C" }, item)
+    end)
+  end)
 
   describe("parse_diff_summary", function()
     it("parses modified file entries", function()
@@ -186,7 +183,7 @@ describe("jj status parser", function()
     end)
   end)
 
-  describe("structured rename paths", function()
+  describe("structured changed paths", function()
     local shell = require("neojj.lib.jj.shell")
     local exec, calls, state, status_lines, diff_lines
 
@@ -266,14 +263,14 @@ describe("jj status parser", function()
       { name = "empty path", lines = { '["renamed","old",""]' } },
       { name = "partial response", lines = { '["renamed","old","new"]', "invalid" } },
     } do
-      it("leaves renames non-actionable after " .. response.name, function()
+      it("clears changed files instead of falling back to display paths after " .. response.name, function()
+        status.meta.update(state)
+        assert.are.equal(1, #state.files.items)
+        table.insert(status_lines, 2, "M a")
+        table.insert(status_lines, 3, "b.txt")
         diff_lines = response.lines
         status.meta.update(state)
-        local item = state.files.items[1]
-        assert.are.equal("{old => draft.txt => new.txt}", item.name)
-        assert.is_nil(item.absolute_path)
-        assert.is_nil(item.original_name)
-        assert.are.same({}, item.diff.lines)
+        assert.are.same({}, state.files.items)
       end)
     end
 
@@ -281,14 +278,17 @@ describe("jj status parser", function()
       status_lines = { "Working copy changes:", "R {old => new}" }
       status.meta.update(state)
       assert.are.equal(1, #calls)
-      assert.is_nil(state.files.items[1].absolute_path)
+      assert.are.same({}, state.files.items)
     end)
 
-    it("does not add a query for ordinary modified files", function()
-      status_lines[2] = "M file.txt"
+    it("does not query file paths for a clean working copy", function()
+      status_lines = {
+        "The working copy has no changes.",
+        "Working copy  (@) : muvqvxnn 7809cff3 (empty) (no description set)",
+      }
       status.meta.update(state)
       assert.are.equal(1, #calls)
-      assert.are.equal("/workspace/file.txt", state.files.items[1].absolute_path)
+      assert.are.same({}, state.files.items)
     end)
   end)
 
