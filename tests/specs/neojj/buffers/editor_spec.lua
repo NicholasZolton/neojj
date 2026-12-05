@@ -6,8 +6,11 @@ describe("editor buffer", function()
   local events
   local group
   local tmp
+  local jj = require("neojj.lib.jj")
+  local original_repo
 
   before_each(function()
+    original_repo = rawget(jj, "repo")
     config.values = config.get_default_values()
     config.values.disable_insert_on_commit = true
     config.values.commit_editor.kind = "floating"
@@ -36,6 +39,7 @@ describe("editor buffer", function()
   end)
 
   after_each(function()
+    rawset(jj, "repo", original_repo)
     pcall(vim.api.nvim_del_augroup_by_id, group)
     pcall(vim.api.nvim_buf_delete, vim.fn.bufnr(tmp:absolute()), { force = true })
     pcall(function()
@@ -86,6 +90,27 @@ describe("editor buffer", function()
     assert.are.same(vim.list_slice(original, 5), buffer:get_lines(1, -1))
     next_message()
     assert.are.same(original, buffer:get_lines(0, -1))
+  end)
+
+  it("skips graph connector rows when cycling previous descriptions", function()
+    rawset(jj, "repo", {
+      state = {
+        head = { bookmarks = {} },
+        recent = {
+          items = {
+            { change_id = "first", description = "first message", graph = "@  " },
+            { graph = "|/ " },
+            { change_id = "second", description = "second message", graph = "o  " },
+          },
+        },
+      },
+    })
+    local buffer = open_template("summary\n\nJJ: Change ID: abc123\n")
+    local previous = vim.fn.maparg("<m-p>", "n", false, true).callback
+    previous()
+    assert.are.equal("first message", buffer:get_lines(0, 1)[1])
+    previous()
+    assert.are.equal("second message", buffer:get_lines(0, 1)[1])
   end)
 
   it("retains leading instructions when the template has no footer", function()

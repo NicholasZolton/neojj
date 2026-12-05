@@ -162,6 +162,75 @@ describe("status file highlights", function()
   end)
 end)
 
+describe("recent commit graph", function()
+  local function recent_rows(layout)
+    for _, component in ipairs(layout[1].children) do
+      if component.options.section == "recent" then
+        return component.children[2].children
+      end
+    end
+    error("Missing recent section")
+  end
+
+  it("renders native prefixes and connectors without giving connectors a commit target", function()
+    local values = config.get_default_values()
+    values.status.recent_commit_mode = "graph"
+    local state = minimal_state()
+    state.recent.items = {
+      { change_id = "abcdefgh", commit_id = "12345678", description = "merge", graph = "@  " },
+      { graph = "|\\ " },
+      { change_id = "ijklmnop", commit_id = "87654321", description = "side", graph = "| o  " },
+      { graph = "|/ " },
+    }
+    local rows = recent_rows(status_ui.Status(state, values))
+
+    assert.are.equal(4, #rows)
+    assert.are.equal("@  ", rows[1].children[1].value)
+    assert.are.equal("abcdefgh", rows[1].options.oid)
+    assert.are.equal("|\\ ", rows[2].children[1].value)
+    assert.is_nil(rows[2].options.item)
+    assert.is_nil(rows[2].options.kind)
+    assert.is_nil(rows[2].options.oid)
+    assert.is_nil(rows[2].options.yankable)
+    assert.are.equal("| o  ", rows[3].children[1].value)
+    assert.are.equal("|/ ", rows[4].children[1].value)
+  end)
+
+  it("keeps divergent graph nodes separate and targets each commit by its hash", function()
+    local values = config.get_default_values()
+    values.status.recent_commit_mode = "graph"
+    local state = minimal_state()
+    state.recent.items = {
+      { change_id = "abcdefgh", commit_id = "12345678", graph = "@  ", divergent = true, change_offset = 1 },
+      {
+        change_id = "abcdefgh",
+        commit_id = "87654321",
+        graph = "| o  ",
+        divergent = true,
+        change_offset = 0,
+      },
+    }
+    local rows = recent_rows(status_ui.Status(state, values))
+
+    assert.are.equal(2, #rows)
+    assert.are.equal("/1", rows[1].children[4].value)
+    assert.are.equal("12345678", rows[1].options.oid)
+    assert.are.equal("12345678", rows[1].options.yankable)
+    assert.are.equal("/0", rows[2].children[4].value)
+    assert.are.equal("87654321", rows[2].options.oid)
+  end)
+
+  it("leaves classic rendering unchanged", function()
+    local state = minimal_state()
+    state.recent.items = {
+      { change_id = "abcdefgh", commit_id = "12345678", description = "change", graph = "@  " },
+    }
+    local rows = recent_rows(status_ui.Status(state, config.get_default_values()))
+    assert.are.equal("abcdefgh", rows[1].children[1].value)
+    assert.are.equal("abcdefgh", rows[1].options.oid)
+  end)
+end)
+
 describe("status tags", function()
   it("shows local tag target and name", function()
     local values = config.get_default_values()
