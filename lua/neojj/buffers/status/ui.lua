@@ -321,7 +321,11 @@ local SectionItemFile = function(section, config)
   end)
 end
 
-local SectionItemChange = Component.new(function(item)
+local SectionItemChange = Component.new(function(item, with_graph)
+  if with_graph and not item.change_id then
+    return row { text.highlight("NeojjSubtleText")(item.graph or "") }
+  end
+
   -- Divergent parent: render parent row + indented variant rows
   if item.variants then
     local change_id = (item.change_id or ""):sub(1, 8)
@@ -394,15 +398,22 @@ local SectionItemChange = Component.new(function(item)
     text(" "),
     text.highlight("NeojjObjectId")(commit_id),
   }
+  if with_graph then
+    table.insert(parts, 1, text.highlight("NeojjSubtleText")(item.graph or ""))
+    if item.change_offset ~= nil then
+      table.insert(parts, 4, text.highlight("NeojjDivergent")("/" .. item.change_offset))
+    end
+  end
   vim.list_extend(parts, bookmark_parts(item.bookmarks, item.remote_bookmarks, item.current_working_copy))
   table.insert(parts, text(" "))
   table.insert(parts, text(item.description and vim.split(item.description, "\n")[1] or "(no description)"))
   table.insert(parts, text.highlight(status_highlight)(status_suffix))
 
+  local ref = with_graph and item.change_offset ~= nil and item.commit_id or item.change_id
   return row(parts, {
     kind = "change",
-    yankable = item.change_id,
-    oid = item.change_id,
+    yankable = ref,
+    oid = ref,
     item = item,
   })
 end)
@@ -567,7 +578,9 @@ function M.Status(state, config)
         show_recent and Section {
           title = SectionTitle { title = "Recent Changes", highlight = "NeojjSectionRecent" },
           count = false,
-          render = SectionItemChange,
+          render = function(item)
+            return SectionItemChange(item, config.status and config.status.recent_commit_mode == "graph")
+          end,
           items = state.recent.items,
           folded = config.sections and config.sections.recent and config.sections.recent.folded,
           name = "recent",

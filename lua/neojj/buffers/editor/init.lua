@@ -46,7 +46,9 @@ local function log_message(index)
     return jj.repo
   end)
   if ok and repo and repo.state and repo.state.recent then
-    local items = repo.state.recent.items
+    local items = vim.tbl_filter(function(item)
+      return item.change_id ~= nil
+    end, repo.state.recent.items)
     -- index is 0-based from the caller perspective, offset by 1 for past entries
     local entry = items[index + 1]
     if entry and entry.description and entry.description ~= "" then

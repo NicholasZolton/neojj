@@ -165,6 +165,31 @@ describe("jj log parser", function()
       description = "add feature\n",
     }
 
+    it("preserves graph prefixes, connectors and enriched commit metadata", function()
+      local entries = log.parse_enriched_lines({
+        "@  " .. make_line(sample_json, "0\t1\t1\t1\tmain\tmain@origin\tmuv\t2\t1"),
+        "|\\ ",
+        "| o  " .. make_line(sample_json, "1\t0\t0\t0\t\t\tmuv\t0\t0"),
+        "|/ ",
+        "~",
+      }, true)
+      assert.are.equal(5, #entries)
+      assert.are.equal("@  ", entries[1].graph)
+      assert.are.equal("muv", entries[1].shortest_prefix)
+      assert.is_true(entries[1].empty)
+      assert.is_true(entries[1].conflict)
+      assert.is_true(entries[1].current_working_copy)
+      assert.are.equal(2, entries[1].change_offset)
+      assert.are.same({ "main" }, entries[1].bookmarks)
+      assert.are.same({ "main@origin" }, entries[1].remote_bookmarks)
+      assert.are.same({ graph = "|\\ " }, entries[2])
+      assert.are.equal("| o  ", entries[3].graph)
+      assert.is_true(entries[3].immutable)
+      assert.is_false(entries[3].current_working_copy)
+      assert.are.same({ graph = "|/ " }, entries[4])
+      assert.are.same({ graph = "~" }, entries[5])
+    end)
+
     it("extracts shortest_prefix from the 7th tab field", function()
       local line = make_line(sample_json, "0\t0\t0\t0\t\t\tmuvq")
       local entries = log.parse_enriched_lines { line }

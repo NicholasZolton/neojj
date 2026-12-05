@@ -147,16 +147,28 @@ local LIST_TEMPLATE =
 
 --- Parse lines produced by LIST_TEMPLATE into entries
 ---@param lines string[]
+---@param with_graph? boolean Preserve native graph prefixes and connector rows
 ---@return table[]
-local function parse_enriched_lines(lines)
+local function parse_enriched_lines(lines, with_graph)
   local entries = {}
   for _, line in ipairs(lines) do
     if line ~= "" then
+      local graph
+      if with_graph then
+        local json_start = line:find("{", 1, true)
+        if json_start then
+          graph = line:sub(1, json_start - 1)
+          line = line:sub(json_start)
+        else
+          table.insert(entries, { graph = line })
+        end
+      end
       local json_str, flags = line:match("^(.+})\t(.*)$")
       if json_str then
         local ok, obj = pcall(vim.json.decode, json_str)
         if ok and obj then
           local entry = M.json_to_entry(obj)
+          entry.graph = graph
           local parts = vim.split(flags, "\t")
           entry.immutable = parts[1] == "1"
           entry.empty = parts[2] == "1"
@@ -416,21 +428,26 @@ function meta.update(state)
   local shell = require("neojj.lib.jj.shell")
   local config = require("neojj.config")
   local limit = config.values.status.recent_commit_count
-  local revset = "ancestors(@, " .. limit .. ")"
-  local lines, code = shell.exec({
+  local with_graph = config.values.status.recent_commit_mode == "graph"
+  local command = {
     "jj",
     "--no-pager",
     "--color=never",
     "--ignore-working-copy",
     "log",
-    "--no-graph",
     "-T",
     LIST_TEMPLATE,
-    "-r",
-    revset,
-  }, state.worktree_root)
+  }
+  if with_graph then
+    -- Keep jj's default revset and topology, including branches outside @'s ancestry.
+    -- The structured template must stay on one line per commit even if the user wraps logs.
+    vim.list_extend(command, { "--config=ui.log-word-wrap=false", "--limit", tostring(limit) })
+  else
+    vim.list_extend(command, { "--no-graph", "-r", "ancestors(@, " .. limit .. ")" })
+  end
+  local lines, code = shell.exec(command, state.worktree_root)
 
-  local entries = (code == 0 and lines) and parse_enriched_lines(lines) or {}
+  local entries = (code == 0 and lines) and parse_enriched_lines(lines, with_graph) or {}
 
   -- Expand divergent groups: ancestors(@, N) only walks @'s parent chain so
   -- divergent siblings (same change_id, different parent) are missed. Issue a
@@ -444,7 +461,7 @@ function meta.update(state)
     end
   end
 
-  if #divergent_revsets > 0 then
+  if not with_graph and #divergent_revsets > 0 then
     local sibling_revset = table.concat(divergent_revsets, " | ")
     local sibling_lines, sibling_code = shell.exec({
       "jj",
@@ -464,7 +481,8 @@ function meta.update(state)
     end
   end
 
-  state.recent.items = M.group_divergent(entries)
+  -- Grouping or appending variants would disconnect jj's graph edges from their nodes.
+  state.recent.items = with_graph and entries or M.group_divergent(entries)
 
   -- Enrich head and parent from log data (description, shortest_prefix).
   -- Match by commit_id so divergent variants (which share a change_id) resolve
@@ -474,6 +492,7 @@ function meta.update(state)
     for _, entry in ipairs(entries) do
       if
         state.head.commit_id ~= ""
+        and entry.commit_id
         and entry.commit_id ~= ""
         and entry.commit_id:find(state.head.commit_id, 1, true) == 1
       then
@@ -488,6 +507,7 @@ function meta.update(state)
       end
       if
         state.parent.commit_id ~= ""
+        and entry.commit_id
         and entry.commit_id ~= ""
         and entry.commit_id:find(state.parent.commit_id, 1, true) == 1
       then

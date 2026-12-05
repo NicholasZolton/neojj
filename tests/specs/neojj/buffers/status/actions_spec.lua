@@ -42,6 +42,13 @@ describe("status tag popup context", function()
       item = { change_id = "tag-target" },
       expected = "tag-target",
     },
+    {
+      name = "divergent graph node",
+      context = { kind = "change" },
+      item = { change_id = "shared-change", commit_id = "specific-commit", change_offset = 0 },
+      expected = "specific-commit",
+    },
+    { name = "graph connector", expected = "@" },
     { name = "root", context = { kind = "change", change_id = "zzzz" }, expected = "zzzz" },
     { name = "file", context = { kind = "file" }, expected = "@" },
     { name = "empty line", expected = "@" },
@@ -84,6 +91,67 @@ describe("status tag popup context", function()
         end
       end
       assert.are.same(direct_env, opened.tag)
+    end)
+  end
+end)
+
+describe("status graph revision actions", function()
+  local saved_jj, saved_actions, saved_notification
+  local called_revision
+
+  before_each(function()
+    saved_jj = package.loaded["neojj.lib.jj"]
+    saved_actions = package.loaded["neojj.buffers.status.actions"]
+    saved_notification = package.loaded["neojj.lib.notification"]
+    called_revision = nil
+    local function target(revision)
+      called_revision = revision
+      return {
+        call = function()
+          return { code = 0 }
+        end,
+      }
+    end
+    package.loaded["neojj.lib.jj"] = {
+      cli = {
+        edit = { args = target },
+        new = { revisions = target, insert_before = { revisions = target } },
+      },
+    }
+    package.loaded["neojj.lib.notification"] = { info = function() end }
+    package.loaded["neojj.buffers.status.actions"] = nil
+  end)
+
+  after_each(function()
+    package.loaded["neojj.lib.jj"] = saved_jj
+    package.loaded["neojj.buffers.status.actions"] = saved_actions
+    package.loaded["neojj.lib.notification"] = saved_notification
+  end)
+
+  for _, action in ipairs { "n_edit_change", "n_new_change_on", "n_new_change_before" } do
+    it(action .. " targets the selected divergent commit rather than its shared change ID", function()
+      local item = { change_id = "shared-change", commit_id = "specific-commit", change_offset = 0 }
+      local status = {
+        dispatch_refresh = function() end,
+        buffer = {
+          ui = {
+            context_under_cursor = function()
+              return { kind = "change" }
+            end,
+            get_item_under_cursor = function()
+              return item
+            end,
+            get_current_section = function()
+              return { options = { section = "recent" } }
+            end,
+            get_yankable_under_cursor = function()
+              return item.commit_id
+            end,
+          },
+        },
+      }
+      require("neojj.buffers.status.actions")[action](status)()
+      assert.are.equal("specific-commit", called_revision)
     end)
   end
 end)
