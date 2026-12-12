@@ -269,6 +269,7 @@ end
 
 ---@class NeojjConfigStatusOptions
 ---@field recent_commit_count? integer The number of recent commits to display
+---@field recent_commit_mode? "classic"|"graph" How to display recent commits
 ---@field mode_padding? integer The amount of padding to add to the right of the mode column
 ---@field HEAD_padding? integer The amount of padding to add to the right of the HEAD label
 ---@field HEAD_folded? boolean Whether or not this section should be open or closed by default
@@ -388,6 +389,7 @@ function M.get_default_values()
     status = {
       show_head_commit_hash = true,
       recent_commit_count = 10,
+      recent_commit_mode = "classic",
       HEAD_padding = 10,
       HEAD_folded = false,
       mode_padding = 3,
@@ -1059,6 +1061,9 @@ function M.validate_config()
     if validate_type(config.status, "status", "table") then
       validate_type(config.status.show_head_commit_hash, "status.show_head_commit_hash", "boolean")
       validate_type(config.status.recent_commit_count, "status.recent_commit_count", "number")
+      if not vim.tbl_contains({ "classic", "graph" }, config.status.recent_commit_mode) then
+        err("status.recent_commit_mode", "Expected status.recent_commit_mode to be 'classic' or 'graph'")
+      end
       validate_type(config.status.mode_padding, "status.mode_padding", "number")
       validate_type(config.status.HEAD_padding, "status.HEAD_padding", "number")
       validate_type(config.status.mode_text, "status.mode_text", "table")

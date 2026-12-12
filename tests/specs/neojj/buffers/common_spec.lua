@@ -136,6 +136,21 @@ describe("buffers.common abandon helpers", function()
       end)
     end)
 
+    it("abandons an offset-free divergent variant by commit ID", function()
+      local stubs, spies = base_stubs()
+      with_common_module(stubs, function(common)
+        local refreshed = false
+        common.abandon_at_cursor(
+          { change_id = "shared-change", commit_id = "specific-commit", divergent = true },
+          function()
+            refreshed = true
+          end
+        )
+        assert.are.same({ "specific-commit" }, spies.abandoned)
+        assert.True(refreshed)
+      end)
+    end)
+
     it("warns and does nothing on a divergent parent row", function()
       local stubs, spies = base_stubs()
       with_common_module(stubs, function(common)
@@ -170,6 +185,20 @@ describe("buffers.common abandon helpers", function()
         assert.are.same({}, spies.warnings)
       end)
     end)
+  end)
+end)
+
+describe("buffers.common divergent rendering", function()
+  it("keeps legacy variants selectable without inventing an offset", function()
+    local common = require("neojj.buffers.common")
+    local variant = { change_id = "shared-change", commit_id = "specific-commit", divergent = true }
+    local row = common.DivergentVariantRow(variant).children[1]
+    assert.are.equal("", row.children[2].value)
+    assert.are.equal("specific-commit", row.options.oid)
+    assert.is_true(common.is_divergent_variant(variant))
+    assert.is_false(common.is_divergent_variant { divergent = true, variants = { variant } })
+    local commit = common.CommitEntry(variant, {}, {})
+    assert.are.equal("specific-commit", commit.options.oid)
   end)
 end)
 

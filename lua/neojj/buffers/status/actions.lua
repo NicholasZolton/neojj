@@ -14,6 +14,7 @@ local fn = vim.fn
 ---@field kind UiContextKind|nil Semantic kind of the line under cursor
 ---@field change_id string|nil The change ID under cursor (from item or the line's context node)
 ---@field commit_id string|nil The commit ID under cursor (from item or the line's context node)
+---@field revision string|nil Unambiguous revision for actions (commit ID for a divergent variant)
 ---@field bookmarks string[] Bookmark names rendered on the line
 ---@field section string|nil Section name (e.g. "files", "recent", "bookmarks")
 ---@field item StatusItem|nil The item under cursor
@@ -49,6 +50,7 @@ local function cursor_context(self)
     kind = ui_ctx and ui_ctx.kind or nil,
     change_id = change_id,
     commit_id = commit_id,
+    revision = common.is_divergent_variant(item) and commit_id or change_id,
     bookmarks = ui_ctx and ui_ctx.bookmarks or {},
     section = section,
     item = item,
@@ -386,7 +388,7 @@ end
 M.n_yank_commit_hash = function(self)
   return function()
     local ctx = cursor_context(self)
-    if common.divergent_guard(ctx.item) then
+    if ctx.kind == "graph_connector" or common.divergent_guard(ctx.item) then
       return
     end
     if ctx.item and ctx.item.commit_id then
@@ -578,7 +580,7 @@ M.n_open_variant_diff = function(self)
   return function()
     local ctx = cursor_context(self)
     local item = ctx.item
-    if not (item and item.change_offset ~= nil) then
+    if not item or not common.is_divergent_variant(item) then
       return
     end
     require("neojj.buffers.commit_view").new(item.commit_id):open()
@@ -666,7 +668,7 @@ M.n_describe = function(self)
   return a.void(function()
     local config = require("neojj.config")
     local ctx = cursor_context(self)
-    if common.divergent_guard(ctx.item) then
+    if ctx.kind == "graph_connector" or common.divergent_guard(ctx.item) then
       return
     end
 
@@ -675,7 +677,7 @@ M.n_describe = function(self)
       return
     end
 
-    local change_id = ctx.change_id
+    local change_id = ctx.revision
 
     local use_editor = config.values.commit_editor.describe_editor ~= false
 
@@ -734,10 +736,10 @@ end
 M.n_edit_change = function(self)
   return a.void(function()
     local ctx = cursor_context(self)
-    if common.divergent_guard(ctx.item) then
+    if ctx.kind == "graph_connector" or common.divergent_guard(ctx.item) then
       return
     end
-    local change_id = ctx.change_id
+    local change_id = ctx.revision
     if not change_id then
       notification.warn("No change under cursor", { dismiss = true })
       return
@@ -825,10 +827,10 @@ end
 M.n_new_change_on = function(self)
   return a.void(function()
     local ctx = cursor_context(self)
-    if common.divergent_guard(ctx.item) then
+    if ctx.kind == "graph_connector" or common.divergent_guard(ctx.item) then
       return
     end
-    local change_id = ctx.change_id
+    local change_id = ctx.revision
     if not change_id then
       notification.warn("No change under cursor", { dismiss = true })
       return
@@ -860,10 +862,10 @@ end
 M.n_new_change_before = function(self)
   return a.void(function()
     local ctx = cursor_context(self)
-    if common.divergent_guard(ctx.item) then
+    if ctx.kind == "graph_connector" or common.divergent_guard(ctx.item) then
       return
     end
-    local change_id = ctx.change_id
+    local change_id = ctx.revision
     if not change_id then
       notification.warn("No change under cursor", { dismiss = true })
       return
@@ -943,7 +945,7 @@ end
 ---@return table
 local function tag_popup_env(self)
   local ctx = cursor_context(self)
-  local revision = (ctx.kind == "change" or ctx.kind == "bookmark" or ctx.kind == "tag") and ctx.change_id
+  local revision = (ctx.kind == "change" or ctx.kind == "bookmark" or ctx.kind == "tag") and ctx.revision
     or "@"
   return { revision = revision }
 end
@@ -1059,7 +1061,7 @@ end
 M.n_open_in_browser = function(self)
   return function()
     local ctx = cursor_context(self)
-    if common.divergent_guard(ctx.item) then
+    if ctx.kind == "graph_connector" or common.divergent_guard(ctx.item) then
       return
     end
 

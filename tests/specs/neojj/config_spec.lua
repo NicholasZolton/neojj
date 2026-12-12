@@ -157,6 +157,21 @@ describe("NeoJJ config", function()
         assert.True(vim.tbl_count(require("neojj.config").validate_config()) ~= 0)
       end)
 
+      it("defaults to classic recent commits and accepts graph mode", function()
+        assert.are.equal("classic", config.values.status.recent_commit_mode)
+        for _, mode in ipairs { "classic", "graph" } do
+          config.values.status.recent_commit_mode = mode
+          assert.are.same({}, config.validate_config())
+        end
+      end)
+
+      it("rejects unknown recent commit modes and non-string values", function()
+        for _, mode in ipairs { "tree", "", false, 1, {} } do
+          config.values.status.recent_commit_mode = mode
+          assert.is_not_nil(config.validate_config()["status.recent_commit_mode"])
+        end
+      end)
+
       it("should return invalid when status.show_head_commit_hash isn't a boolean", function()
         config.values.status.show_head_commit_hash = "not a boolean"
         assert.True(vim.tbl_count(require("neojj.config").validate_config()) ~= 0)

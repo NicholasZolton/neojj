@@ -165,6 +165,31 @@ describe("jj log parser", function()
       description = "add feature\n",
     }
 
+    it("preserves graph prefixes, connectors and enriched commit metadata", function()
+      local entries = log.parse_enriched_lines({
+        "@  \30" .. make_line(sample_json, "0\t1\t1\t1\tmain\tmain@origin\tmuv\t2\t1"),
+        "|\\ ",
+        "| o  \30" .. make_line(sample_json, "1\t0\t0\t0\t\t\tmuv\t0\t0"),
+        "|/ ",
+        "~",
+      }, true)
+      assert.are.equal(5, #entries)
+      assert.are.equal("@  ", entries[1].graph)
+      assert.are.equal("muv", entries[1].shortest_prefix)
+      assert.is_true(entries[1].empty)
+      assert.is_true(entries[1].conflict)
+      assert.is_true(entries[1].current_working_copy)
+      assert.are.equal(2, entries[1].change_offset)
+      assert.are.same({ "main" }, entries[1].bookmarks)
+      assert.are.same({ "main@origin" }, entries[1].remote_bookmarks)
+      assert.are.same({ graph = "|\\ " }, entries[2])
+      assert.are.equal("| o  ", entries[3].graph)
+      assert.is_true(entries[3].immutable)
+      assert.is_false(entries[3].current_working_copy)
+      assert.are.same({ graph = "|/ " }, entries[4])
+      assert.are.same({ graph = "~" }, entries[5])
+    end)
+
     it("extracts shortest_prefix from the 7th tab field", function()
       local line = make_line(sample_json, "0\t0\t0\t0\t\t\tmuvq")
       local entries = log.parse_enriched_lines { line }
@@ -343,7 +368,19 @@ describe("jj log parser", function()
       assert.are.equal("wc", parent.variants[2].commit_id)
     end)
 
-    it("treats a divergent entry alone in the revset as non-divergent", function()
+    it("preserves encounter order without inventing legacy change offsets", function()
+      local input = {}
+      for i = 1, 5 do
+        table.insert(input, entry { change_id = "shared", commit_id = tostring(i), divergent = true })
+      end
+      local variants = log.group_divergent(input)[1].variants
+      for i, variant in ipairs(variants) do
+        assert.are.equal(tostring(i), variant.commit_id)
+        assert.is_nil(variant.change_offset)
+      end
+    end)
+
+    it("leaves a divergent entry alone in the revset ungrouped", function()
       local input = {
         entry { change_id = "x", commit_id = "1", divergent = true, description = "lonely" },
         entry { change_id = "y", commit_id = "2" },

@@ -59,9 +59,8 @@ end
 ---@param suffix string Suffix for the unique temp dir name
 ---@return string secondary_dir
 function M.add_secondary_workspace(primary, suffix)
-  local secondary = util.create_temp_dir("jj-secondary-" .. suffix)
-  -- `jj workspace add` requires the destination to not exist or be empty;
-  -- `create_temp_dir` returns an empty dir, so this works directly.
+  -- jj 0.35 requires a nonexistent destination, not an existing empty directory.
+  local secondary = util.create_temp_dir("jj-secondary-" .. suffix) .. "/workspace"
   util.system { "jj", "--repository", primary, "workspace", "add", secondary }
   return secondary
 end

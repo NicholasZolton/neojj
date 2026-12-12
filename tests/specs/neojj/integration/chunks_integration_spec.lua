@@ -146,12 +146,14 @@ describe("jj chunk operations in real workspaces", function()
         local script = vim.fn.tempname() .. ".lua"
         local editor_body = cancel and 'vim.cmd("cquit 1")'
           or 'vim.fn.writefile({"subject", "", "description body"}, arg[1])'
-        vim.fn.writefile({ editor_body }, script)
+        -- Older jj versions do not unquote commands in JJ_EDITOR. Use an executable script.
+        vim.fn.writefile({ "#!" .. vim.v.progpath .. " -l", editor_body }, script)
+        assert.are.equal(1, vim.fn.setfperm(script, "rwx------"))
         local client = package.loaded["neojj.client"]
         package.loaded["neojj.client"] = {
           get_envs_git_editor = function(show_diff)
             assert.is_false(show_diff)
-            return { JJ_EDITOR = string.format("%q --clean --headless -l %q", vim.v.progpath, script) }
+            return { JJ_EDITOR = script }
           end,
         }
         local ok, err = pcall(function()

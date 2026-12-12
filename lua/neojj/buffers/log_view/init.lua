@@ -158,7 +158,7 @@ function M:open()
         end,
         ["dd"] = function()
           local item = self.buffer.ui:get_commit_item_under_cursor()
-          if not (item and item.change_offset ~= nil) then
+          if not item or not common.is_divergent_variant(item) then
             return
           end
           CommitViewBuffer.new(item.commit_id, self.files):open()
@@ -276,9 +276,9 @@ function M:open()
 
           while true do
             local line = self.buffer:get_current_line()[1]
-            -- Stop on: the original commit lines (start with non-space) AND on variant rows
-            -- (start with spaces but contain a '/' followed by a digit after the indent).
-            local is_landable = line:sub(1, 1) ~= " " or line:match("^%s+/%d")
+            -- Variant rows remain navigable even when jj cannot supply an offset.
+            local is_landable = line:sub(1, 1) ~= " "
+              or common.is_divergent_variant(self.buffer.ui:get_commit_item_under_cursor())
             if is_landable then
               break
             end
@@ -297,7 +297,8 @@ function M:open()
 
           while true do
             local line = self.buffer:get_current_line()[1]
-            local is_landable = line:sub(1, 1) ~= " " or line:match("^%s+/%d")
+            local is_landable = line:sub(1, 1) ~= " "
+              or common.is_divergent_variant(self.buffer.ui:get_commit_item_under_cursor())
             if is_landable then
               break
             end

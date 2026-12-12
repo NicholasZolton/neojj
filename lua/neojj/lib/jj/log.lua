@@ -145,18 +145,39 @@ end
 local LIST_TEMPLATE =
   'json(self) ++ if(immutable, "\\t1", "\\t0") ++ if(empty, "\\t1", "\\t0") ++ if(conflict, "\\t1", "\\t0") ++ if(divergent, "\\t1", "\\t0") ++ "\\t" ++ local_bookmarks.map(|b| b.name()).join(",") ++ "\\t" ++ remote_bookmarks.filter(|b| b.remote() != "git").map(|b| b.name() ++ "@" ++ b.remote()).join(",") ++ "\\t" ++ change_id.shortest(8).prefix() ++ "\\t" ++ self.change_offset() ++ if(current_working_copy, "\\t1", "\\t0") ++ "\\n"'
 
+local function compatible_template(template)
+  if require("neojj.lib.jj.shell").supports_change_offset() then
+    return template
+  end
+  -- Keep the field empty on jj < 0.37; offsets must come from jj, not local numbering.
+  return (template:gsub("self%.change_offset%(%)", '""'))
+end
+
 --- Parse lines produced by LIST_TEMPLATE into entries
 ---@param lines string[]
+---@param with_graph? boolean Preserve native graph prefixes and connector rows
 ---@return table[]
-local function parse_enriched_lines(lines)
+local function parse_enriched_lines(lines, with_graph)
   local entries = {}
   for _, line in ipairs(lines) do
     if line ~= "" then
+      local graph
+      if with_graph then
+        -- Graph node templates can contain braces, so only our separator starts a record.
+        local separator = line:find("\30", 1, true)
+        if separator then
+          graph = line:sub(1, separator - 1)
+          line = line:sub(separator + 1)
+        else
+          table.insert(entries, { graph = line })
+        end
+      end
       local json_str, flags = line:match("^(.+})\t(.*)$")
       if json_str then
         local ok, obj = pcall(vim.json.decode, json_str)
         if ok and obj then
           local entry = M.json_to_entry(obj)
+          entry.graph = graph
           local parts = vim.split(flags, "\t")
           entry.immutable = parts[1] == "1"
           entry.empty = parts[2] == "1"
@@ -171,9 +192,7 @@ local function parse_enriched_lines(lines)
           if parts[7] and parts[7] ~= "" then
             entry.shortest_prefix = parts[7]
           end
-          -- jj's `self.change_offset()` returns 0 for non-divergent commits; only
-          -- carry it through for actual variants so the field's "this is a divergent
-          -- variant" semantics are preserved.
+          -- Offsets are meaningful only for divergent commits and absent on jj < 0.37.
           if entry.divergent and parts[8] and parts[8] ~= "" then
             entry.change_offset = tonumber(parts[8])
           end
@@ -253,13 +272,14 @@ function M.group_divergent(entries)
       for _, idx in ipairs(indices) do
         table.insert(variants, vim.deepcopy(entries[idx]))
       end
-      -- Sort by jj's authoritative change_offset so the rendered /0, /1, ...
-      -- order matches what `jj log` shows. Falls back to original index when
-      -- offset is missing (shouldn't happen for divergent entries from the
-      -- template, but defensive against older callers that build entries by hand).
-      table.sort(variants, function(a, b)
-        return (a.change_offset or 0) < (b.change_offset or 0)
-      end)
+      -- Older jj versions have no offsets; preserve their log order instead.
+      if vim.iter(variants):all(function(v)
+        return v.change_offset ~= nil
+      end) then
+        table.sort(variants, function(a, b)
+          return a.change_offset < b.change_offset
+        end)
+      end
       parent_at[indices[1]] = synthesize_parent(variants)
       for k = 2, #indices do
         removed[indices[k]] = true
@@ -323,7 +343,7 @@ function M.list(revset, limit)
   local config = require("neojj.config")
   limit = limit or config.values.status.recent_commit_count
 
-  local builder = jj.cli.log.no_graph.template(LIST_TEMPLATE)
+  local builder = jj.cli.log.no_graph.template(compatible_template(LIST_TEMPLATE))
   if revset and revset ~= "" then
     builder = builder.revisions(revset)
   end
@@ -389,7 +409,9 @@ function M.list_with_graph(revset, limit)
   limit = limit or config.values.status.recent_commit_count
 
   local builder = jj.cli.log.template(
-    'json(self) ++ "\\t" ++ if(divergent, "divergent", "") ++ "\\t" ++ if(divergent, self.change_offset(), "")'
+    compatible_template(
+      'json(self) ++ "\\t" ++ if(divergent, "divergent", "") ++ "\\t" ++ if(divergent, self.change_offset(), "")'
+    )
   )
   if revset and revset ~= "" then
     builder = builder.revisions(revset)
@@ -416,21 +438,27 @@ function meta.update(state)
   local shell = require("neojj.lib.jj.shell")
   local config = require("neojj.config")
   local limit = config.values.status.recent_commit_count
-  local revset = "ancestors(@, " .. limit .. ")"
-  local lines, code = shell.exec({
+  local with_graph = config.values.status.recent_commit_mode == "graph"
+  local template = compatible_template(LIST_TEMPLATE)
+  local command = {
     "jj",
     "--no-pager",
     "--color=never",
     "--ignore-working-copy",
     "log",
-    "--no-graph",
     "-T",
-    LIST_TEMPLATE,
-    "-r",
-    revset,
-  }, state.worktree_root)
+    with_graph and '"\\x1e" ++ ' .. template or template,
+  }
+  if with_graph then
+    -- Keep jj's default revset and topology, including branches outside @'s ancestry.
+    -- The structured template must stay on one line per commit even if the user wraps logs.
+    vim.list_extend(command, { "--config=ui.log-word-wrap=false", "--limit", tostring(limit) })
+  else
+    vim.list_extend(command, { "--no-graph", "-r", "ancestors(@, " .. limit .. ")" })
+  end
+  local lines, code = shell.exec(command, state.worktree_root)
 
-  local entries = (code == 0 and lines) and parse_enriched_lines(lines) or {}
+  local entries = (code == 0 and lines) and parse_enriched_lines(lines, with_graph) or {}
 
   -- Expand divergent groups: ancestors(@, N) only walks @'s parent chain so
   -- divergent siblings (same change_id, different parent) are missed. Issue a
@@ -444,7 +472,7 @@ function meta.update(state)
     end
   end
 
-  if #divergent_revsets > 0 then
+  if not with_graph and #divergent_revsets > 0 then
     local sibling_revset = table.concat(divergent_revsets, " | ")
     local sibling_lines, sibling_code = shell.exec({
       "jj",
@@ -454,7 +482,7 @@ function meta.update(state)
       "log",
       "--no-graph",
       "-T",
-      LIST_TEMPLATE,
+      template,
       "-r",
       sibling_revset,
     }, state.worktree_root)
@@ -464,7 +492,8 @@ function meta.update(state)
     end
   end
 
-  state.recent.items = M.group_divergent(entries)
+  -- Grouping or appending variants would disconnect jj's graph edges from their nodes.
+  state.recent.items = with_graph and entries or M.group_divergent(entries)
 
   -- Enrich head and parent from log data (description, shortest_prefix).
   -- Match by commit_id so divergent variants (which share a change_id) resolve
@@ -474,6 +503,7 @@ function meta.update(state)
     for _, entry in ipairs(entries) do
       if
         state.head.commit_id ~= ""
+        and entry.commit_id
         and entry.commit_id ~= ""
         and entry.commit_id:find(state.head.commit_id, 1, true) == 1
       then
@@ -488,6 +518,7 @@ function meta.update(state)
       end
       if
         state.parent.commit_id ~= ""
+        and entry.commit_id
         and entry.commit_id ~= ""
         and entry.commit_id:find(state.parent.commit_id, 1, true) == 1
       then

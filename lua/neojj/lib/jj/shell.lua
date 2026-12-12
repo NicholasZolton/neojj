@@ -7,6 +7,9 @@ local M = {}
 ---@type string|nil
 local resolved_jj_path = nil
 
+---@type boolean|nil
+local change_offset_supported = nil
+
 ---Find real jj binary by checking mise installs directory
 ---@return string|nil
 local function find_mise_jj()
@@ -82,7 +85,7 @@ end
 
 ---Execute a jj command using the resolved real binary via vim.system (no shim overhead)
 ---@param cmd string[] Command array where cmd[1] is "jj"
----@param cwd string Working directory
+---@param cwd? string Working directory
 ---@return string[]|nil lines, number code, string[] stderr
 function M.exec(cmd, cwd)
   local real_jj = M.resolve_jj()
@@ -102,9 +105,31 @@ function M.exec(cmd, cwd)
   return nil, result.code, stderr
 end
 
----Clear cached path (e.g., after mise install)
+---Whether jj supports change offsets (introduced in 0.37.0).
+---@return boolean
+function M.supports_change_offset()
+  if change_offset_supported ~= nil then
+    return change_offset_supported
+  end
+
+  local lines, code = M.exec { "jj", "--version" }
+  if code ~= 0 or not lines or not lines[1] then
+    return false
+  end
+
+  local major, minor = lines[1]:match("^jj%s+(%d+)%.(%d+)%.%d+")
+  if not major then
+    return false
+  end
+
+  change_offset_supported = tonumber(major) > 0 or tonumber(minor) >= 37
+  return change_offset_supported
+end
+
+---Clear cached path and capabilities (e.g., after mise install)
 function M.clear_cache()
   resolved_jj_path = nil
+  change_offset_supported = nil
 end
 
 return M

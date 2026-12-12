@@ -262,6 +262,8 @@ neojj.setup {
   status = {
     show_head_commit_hash = true,
     recent_commit_count = 10,
+    -- "classic": ancestor list; "graph": jj log graph with its default revset.
+    recent_commit_mode = "classic",
     HEAD_padding = 10,
     HEAD_folded = false,
     mode_padding = 3,

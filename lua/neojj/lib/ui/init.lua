@@ -165,7 +165,7 @@ function Ui:get_cursor_context(line)
   end)
 end
 
----@alias UiContextKind "change"|"file"|"bookmark"|"tag"|"conflict"|"project"
+---@alias UiContextKind "change"|"file"|"bookmark"|"tag"|"conflict"|"project"|"graph_connector"
 
 ---@class UiContext
 ---@field kind UiContextKind

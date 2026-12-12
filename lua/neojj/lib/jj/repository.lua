@@ -44,7 +44,7 @@
 ---@field current_working_copy boolean
 ---@field graph string|nil Graph ASCII art
 ---@field divergent boolean Whether jj reports this commit as part of a divergent change group
----@field change_offset integer|nil 0,1,... offset within a divergent group (set on variant entries)
+---@field change_offset integer|nil Authoritative divergent offset, available on jj >= 0.37
 ---@field variants NeojjChangeLogEntry[]|nil Set only on synthesized parent entries; holds the original divergent entries
 ---@field shortest_prefix string|nil
 ---@field remote_bookmarks string[]|nil

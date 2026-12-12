@@ -165,6 +165,16 @@ local function build_virtual_text(author_name, date)
   }
 end
 
+---@param item StatusItem|NeojjChangeLogEntry|nil
+---@return boolean
+function M.is_divergent_variant(item)
+  return item ~= nil
+    and not item.variants
+    and item.commit_id ~= nil
+    and item.commit_id ~= ""
+    and (item.divergent == true or item.change_offset ~= nil)
+end
+
 ---Render a divergent variant row.
 ---@param variant NeojjChangeLogEntry
 ---@param opts table|nil { virtual_text = boolean } — log view sets virtual_text=true to show author+date
@@ -190,7 +200,10 @@ function M.DivergentVariantRow(variant, opts)
 
   local children = {
     text("  "),
-    text("/" .. tostring(variant.change_offset), { highlight = "NeojjDivergent" }),
+    text(
+      variant.change_offset ~= nil and "/" .. variant.change_offset or "",
+      { highlight = "NeojjDivergent" }
+    ),
     text("  "),
     text(commit_short, { highlight = id_highlight }),
     text("  "),
@@ -357,7 +370,7 @@ M.CommitEntry = Component.new(function(commit, _remotes, args)
   }, {
     kind = "change",
     item = commit,
-    oid = commit.change_id,
+    oid = M.is_divergent_variant(commit) and commit.commit_id or commit.change_id,
     foldable = args.details == true,
     folded = true,
   })
@@ -459,7 +472,7 @@ end)
 
 ---Abandon a divergent variant. Handles immutable check, abandon call, notification,
 ---and refresh. The refresh callback is invoked only on successful abandon.
----@param item StatusItem|NeojjChangeLogEntry the variant entry (must have commit_id and change_offset)
+---@param item StatusItem|NeojjChangeLogEntry the variant entry (must have commit_id)
 ---@param refresh fun(): nil callback to refresh whatever buffer hosted the action
 function M.abandon_variant(item, refresh)
   local notification = require("neojj.lib.notification")
@@ -511,7 +524,7 @@ function M.abandon_at_cursor(item, refresh)
   if not item then
     return
   end
-  if item.change_offset ~= nil then
+  if M.is_divergent_variant(item) then
     M.abandon_variant(item, refresh)
   elseif M.divergent_guard(item) then
     return
@@ -530,7 +543,7 @@ function M.divergent_guard(item)
     local notification = require("neojj.lib.notification")
     notification.warn(
       string.format(
-        "Change %s is divergent — move cursor to a variant line (/0, /1, ...) to operate on a specific commit.",
+        "Change %s is divergent — move cursor to a variant line to operate on a specific commit.",
         short
       ),
       { dismiss = true }
