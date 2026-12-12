@@ -210,6 +210,37 @@ describe("tag popup actions", function()
     assert.is_truthy(permission_message:find("immutable", 1, true))
   end)
 
+  it("asks before tagging the working-copy variant but not its divergent sibling", function()
+    local modules = stubs()
+    modules["neojj.lib.jj"].repo.state.head.commit_id = "abcd1234"
+    local prompts, created = 0, {}
+    modules["neojj.lib.input"].get_user_input = function()
+      return "v1.0.0"
+    end
+    modules["neojj.lib.input"].get_permission = function()
+      prompts = prompts + 1
+      return false
+    end
+    modules["neojj.lib.jj.tag"].create = function(_, target)
+      table.insert(created, target)
+      return { code = 0 }
+    end
+
+    local sibling = "abcd1235" .. string.rep("0", 32)
+    with_actions_module(modules, function(actions)
+      for _, revision in ipairs { "abcd1234" .. string.rep("0", 32), sibling } do
+        actions.create {
+          get_env = function()
+            return revision
+          end,
+        }
+      end
+    end)
+
+    assert.are.equal(1, prompts)
+    assert.are.same({ sibling }, created)
+  end)
+
   it("rejects root and blank names before creating", function()
     local created, permissions = false, 0
     local names = { "   ", "v1.0.0" }

@@ -37,8 +37,15 @@ local function is_working_copy(target)
   end
 
   local state = jj.repo and jj.repo.state
-  local head = state and state.head and state.head.change_id or ""
-  return target ~= "" and head ~= "" and head:sub(1, #target) == target
+  local head = state and state.head
+  if not head or target == "" then
+    return false
+  end
+
+  -- Divergent rows target a full commit ID; jj status reports only its prefix.
+  local commit_id = head.commit_id or ""
+  return vim.startswith(head.change_id or "", target)
+    or (commit_id ~= "" and vim.startswith(target, commit_id))
 end
 
 ---@param target string
