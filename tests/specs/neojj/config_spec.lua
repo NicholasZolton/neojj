@@ -165,9 +165,9 @@ describe("NeoJJ config", function()
         end
       end)
 
-      it("accepts an optional string for the recent commit revset", function()
-        assert.is_nil(config.values.status.recent_commit_revset)
-        config.values.status.recent_commit_revset = "::@"
+      it("defaults to working-copy ancestors and accepts an empty revset", function()
+        assert.are.equal("::@", config.values.status.recent_commit_revset)
+        config.values.status.recent_commit_revset = ""
         assert.are.same({}, config.validate_config())
         config.values.status.recent_commit_revset = false
         assert.is_not_nil(config.validate_config()["status.recent_commit_revset"])

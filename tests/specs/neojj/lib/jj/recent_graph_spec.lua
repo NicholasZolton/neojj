@@ -44,8 +44,9 @@ describe("recent commit modes", function()
     shell.supports_change_offset = original_supports_offset
   end)
 
-  it("uses jj's default revset and the configured commit limit", function()
+  it("uses jj's log revset when the graph revset is empty", function()
     config.values.status.recent_commit_mode = "graph"
+    config.values.status.recent_commit_revset = ""
     config.values.status.recent_commit_count = 2
     output = { "@  \30" .. entry("abc123", 1), "| o  \30" .. entry("def456", 0), "|/ ", "~" }
     local repo = state()
@@ -153,7 +154,7 @@ describe("recent graph with jj", function()
   end)
 
   it(
-    "can extend a narrow log revset while still limiting graph commits",
+    "limits ancestors by default and respects a narrow jj log revset on opt-out",
     harness.in_prepared_repo(function(root)
       util.system { "jj", "config", "set", "--repo", "revsets.log", vim.json.encode("@") }
       local repo = state()
@@ -167,12 +168,13 @@ describe("recent graph with jj", function()
         end, repo.recent.items)
       end
 
-      assert.are.equal(1, #commits())
-      config.values.status.recent_commit_revset = "::@"
       local rows = commits()
       assert.are.equal(2, #rows)
       assert.is_true(rows[1].current_working_copy)
       assert.are.equal("initial commit", rows[2].description)
+
+      config.values.status.recent_commit_revset = ""
+      assert.are.equal(1, #commits())
     end)
   )
 
@@ -203,7 +205,7 @@ describe("recent graph with jj", function()
       local original = vim.trim(util.system { "jj", "log", "--no-graph", "-r", "@", "-T", "commit_id" })
       util.system { "jj", "describe", "-m", "rewritten variant" }
       util.system { "jj", "new", original }
-      util.system { "jj", "config", "set", "--repo", "revsets.log", "all()" }
+      config.values.status.recent_commit_revset = "all()"
 
       local function check_variants(items)
         local variants = {}
