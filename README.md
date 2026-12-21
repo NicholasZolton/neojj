@@ -262,8 +262,9 @@ neojj.setup {
   status = {
     show_head_commit_hash = true,
     recent_commit_count = 10,
-    -- "classic": ancestor list; "graph": jj log graph with its default revset.
-    recent_commit_mode = "classic",
+    recent_commit_mode = "classic", -- "classic": ancestor list; "graph": jj log graph
+    -- Graph only: use jj's default log revset, or set "builtin_log() | ::@" to include older ancestors.
+    recent_commit_revset = nil,
     HEAD_padding = 10,
     HEAD_folded = false,
     mode_padding = 3,
@@ -498,7 +499,7 @@ The status buffer shows:
 - **Change / Parent** headers with change ID, commit ID, bookmarks (highlighted), and description
 - **Conflicts** section (if any unresolved conflicts exist)
 - **Modified files** with inline diff support (toggle with `<tab>`)
-- **Recent Changes** showing ancestor commits
+- **Recent Changes** showing ancestor commits or a configurable jj log graph
 - **Tags** section with local tags
 - **Bookmarks** section with local and remote bookmarks (unpushed bookmarks marked with `*`)
 

@@ -85,6 +85,7 @@ describe("recent commit modes", function()
 
   it("keeps classic ancestor selection and divergent grouping unchanged", function()
     config.values.status.recent_commit_count = 4
+    config.values.status.recent_commit_revset = "all()"
     output = { entry("abc123", 1), entry("def456", 0) }
     local repo = state()
     log.meta.update(repo)
@@ -92,6 +93,7 @@ describe("recent commit modes", function()
     assert.are.equal(2, #calls)
     assert.is_true(vim.tbl_contains(calls[1].command, "--no-graph"))
     assert.is_true(vim.tbl_contains(calls[1].command, "ancestors(@, 4)"))
+    assert.is_false(vim.tbl_contains(calls[1].command, "all()"))
     assert.are.equal(1, #repo.recent.items)
     assert.are.equal(2, #repo.recent.items[1].variants)
   end)
@@ -149,6 +151,30 @@ describe("recent graph with jj", function()
     config.values = original_config
     vim.api.nvim_set_current_dir(original_cwd)
   end)
+
+  it(
+    "can extend a narrow log revset while still limiting graph commits",
+    harness.in_prepared_repo(function(root)
+      util.system { "jj", "config", "set", "--repo", "revsets.log", vim.json.encode("@") }
+      local repo = state()
+      repo.worktree_root = root
+      config.values.status.recent_commit_count = 2
+
+      local function commits()
+        log.meta.update(repo)
+        return vim.tbl_filter(function(item)
+          return item.commit_id ~= nil
+        end, repo.recent.items)
+      end
+
+      assert.are.equal(1, #commits())
+      config.values.status.recent_commit_revset = "builtin_log() | ::@"
+      local rows = commits()
+      assert.are.equal(2, #rows)
+      assert.is_true(rows[1].current_working_copy)
+      assert.are.equal("initial commit", rows[2].description)
+    end)
+  )
 
   it(
     "keeps commit rows when the configured log node contains an opening brace",

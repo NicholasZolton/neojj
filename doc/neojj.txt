@@ -185,6 +185,7 @@ the available options with their defaults: >lua
       status = {
         recent_commit_count = 10,
         recent_commit_mode = "classic", -- "classic" or "graph"
+        recent_commit_revset = nil, -- graph mode only
         HEAD_padding = 10,
         HEAD_folded = false,
         mode_padding = 3,
@@ -525,9 +526,19 @@ descriptions, and bookmarks.
 `status.recent_commit_mode` selects the display:
 - "classic" (default): the existing ancestor list with grouped divergent changes.
 - "graph": native `jj log` graph topology with compact Neojj commit labels.
-  Uses JJ's default log revset (including your `revsets.log` configuration),
-  rather than restricting the list to ancestors of the working copy. Divergent
-  variants stay on their own graph nodes; connector lines are not commits.
+  Divergent variants stay on their own graph nodes; connector lines are not
+  commits.
+
+`status.recent_commit_revset` overrides JJ's `revsets.log` for this graph only.
+By default, the graph uses JJ's log revset, which may select fewer commits
+than the limit. To include older ancestors of the working copy alongside
+JJ's built-in selection without changing your CLI configuration: >lua
+    status = {
+      recent_commit_mode = "graph",
+      recent_commit_revset = "builtin_log() | ::@",
+      recent_commit_count = 30,
+    }
+<
 
 `status.recent_commit_count` controls the history size in both modes. In graph
 mode it is passed to `jj log --limit`, limiting commits, not connector lines.

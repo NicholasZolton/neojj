@@ -165,6 +165,14 @@ describe("NeoJJ config", function()
         end
       end)
 
+      it("accepts an optional string for the recent commit revset", function()
+        assert.is_nil(config.values.status.recent_commit_revset)
+        config.values.status.recent_commit_revset = "builtin_log() | ::@"
+        assert.are.same({}, config.validate_config())
+        config.values.status.recent_commit_revset = false
+        assert.is_not_nil(config.validate_config()["status.recent_commit_revset"])
+      end)
+
       it("rejects unknown recent commit modes and non-string values", function()
         for _, mode in ipairs { "tree", "", false, 1, {} } do
           config.values.status.recent_commit_mode = mode
