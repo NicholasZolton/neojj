@@ -168,7 +168,7 @@ describe("recent graph with jj", function()
       end
 
       assert.are.equal(1, #commits())
-      config.values.status.recent_commit_revset = "builtin_log() | ::@"
+      config.values.status.recent_commit_revset = "::@"
       local rows = commits()
       assert.are.equal(2, #rows)
       assert.is_true(rows[1].current_working_copy)

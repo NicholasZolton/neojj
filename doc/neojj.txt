@@ -531,11 +531,11 @@ descriptions, and bookmarks.
 
 `status.recent_commit_revset` overrides JJ's `revsets.log` for this graph only.
 By default, the graph uses JJ's log revset, which may select fewer commits
-than the limit. To include older ancestors of the working copy alongside
-JJ's built-in selection without changing your CLI configuration: >lua
+than the limit. To show the working copy and its ancestors without changing
+your CLI configuration: >lua
     status = {
       recent_commit_mode = "graph",
-      recent_commit_revset = "builtin_log() | ::@",
+      recent_commit_revset = "::@",
       recent_commit_count = 30,
     }
 <

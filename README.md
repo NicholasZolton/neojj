@@ -263,7 +263,7 @@ neojj.setup {
     show_head_commit_hash = true,
     recent_commit_count = 10,
     recent_commit_mode = "classic", -- "classic": ancestor list; "graph": jj log graph
-    -- Graph only: use jj's default log revset, or set "builtin_log() | ::@" to include older ancestors.
+    -- Graph only: use jj's default log revset, or set "::@" for the working copy and its ancestors.
     recent_commit_revset = nil,
     HEAD_padding = 10,
     HEAD_folded = false,
