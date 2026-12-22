@@ -165,8 +165,8 @@ describe("NeoJJ config", function()
         end
       end)
 
-      it("defaults to working-copy ancestors and accepts an empty revset", function()
-        assert.are.equal("::@", config.values.status.recent_commit_revset)
+      it("defaults to working-copy ancestors and trunk and accepts an empty revset", function()
+        assert.are.equal("::@ | trunk()", config.values.status.recent_commit_revset)
         config.values.status.recent_commit_revset = ""
         assert.are.same({}, config.validate_config())
         config.values.status.recent_commit_revset = false

@@ -179,6 +179,32 @@ describe("recent graph with jj", function()
   )
 
   it(
+    "shows the trunk tip without pulling in its separate history",
+    harness.in_prepared_repo(function(root)
+      util.system { "jj", "describe", "-m", "intermediate" }
+      util.system { "jj", "new", "-m", "trunk tip" }
+      util.system { "jj", "bookmark", "create", "upstream" }
+      util.system { "jj", "new", "main", "-m", "working copy" }
+      util.system { "jj", "config", "set", "--repo", 'revset-aliases."trunk()"', "upstream" }
+
+      local repo = state()
+      repo.worktree_root = root
+      log.meta.update(repo)
+
+      local subjects = {}
+      for _, item in ipairs(repo.recent.items) do
+        if item.commit_id then
+          table.insert(subjects, item.description)
+        end
+      end
+      assert.is_true(vim.tbl_contains(subjects, "working copy"))
+      assert.is_true(vim.tbl_contains(subjects, "initial commit"))
+      assert.is_true(vim.tbl_contains(subjects, "trunk tip"))
+      assert.is_false(vim.tbl_contains(subjects, "intermediate"))
+    end)
+  )
+
+  it(
     "keeps commit rows when the configured log node contains an opening brace",
     harness.in_prepared_repo(function(root)
       util.system { "jj", "config", "set", "--repo", "templates.log_node", vim.json.encode('"{"') }

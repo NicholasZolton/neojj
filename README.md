@@ -263,8 +263,8 @@ neojj.setup {
     show_head_commit_hash = true,
     recent_commit_count = 10,
     recent_commit_mode = "classic", -- "classic": ancestor list; "graph": jj log graph
-    -- Graph only: show the working copy and its ancestors. Set "" to use jj's revsets.log.
-    recent_commit_revset = "::@",
+    -- Graph only: working-copy history plus the trunk tip. Set "" to use jj's revsets.log.
+    recent_commit_revset = "::@ | trunk()",
     HEAD_padding = 10,
     HEAD_folded = false,
     mode_padding = 3,
