@@ -165,6 +165,14 @@ describe("NeoJJ config", function()
         end
       end)
 
+      it("defaults to working-copy ancestors and trunk and accepts an empty revset", function()
+        assert.are.equal("::@ | trunk()", config.values.status.recent_commit_revset)
+        config.values.status.recent_commit_revset = ""
+        assert.are.same({}, config.validate_config())
+        config.values.status.recent_commit_revset = false
+        assert.is_not_nil(config.validate_config()["status.recent_commit_revset"])
+      end)
+
       it("rejects unknown recent commit modes and non-string values", function()
         for _, mode in ipairs { "tree", "", false, 1, {} } do
           config.values.status.recent_commit_mode = mode

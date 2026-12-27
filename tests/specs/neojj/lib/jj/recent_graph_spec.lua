@@ -44,8 +44,9 @@ describe("recent commit modes", function()
     shell.supports_change_offset = original_supports_offset
   end)
 
-  it("uses jj's default revset and the configured commit limit", function()
+  it("uses jj's log revset when the graph revset is empty", function()
     config.values.status.recent_commit_mode = "graph"
+    config.values.status.recent_commit_revset = ""
     config.values.status.recent_commit_count = 2
     output = { "@  \30" .. entry("abc123", 1), "| o  \30" .. entry("def456", 0), "|/ ", "~" }
     local repo = state()
@@ -85,6 +86,7 @@ describe("recent commit modes", function()
 
   it("keeps classic ancestor selection and divergent grouping unchanged", function()
     config.values.status.recent_commit_count = 4
+    config.values.status.recent_commit_revset = "all()"
     output = { entry("abc123", 1), entry("def456", 0) }
     local repo = state()
     log.meta.update(repo)
@@ -92,6 +94,7 @@ describe("recent commit modes", function()
     assert.are.equal(2, #calls)
     assert.is_true(vim.tbl_contains(calls[1].command, "--no-graph"))
     assert.is_true(vim.tbl_contains(calls[1].command, "ancestors(@, 4)"))
+    assert.is_false(vim.tbl_contains(calls[1].command, "all()"))
     assert.are.equal(1, #repo.recent.items)
     assert.are.equal(2, #repo.recent.items[1].variants)
   end)
@@ -151,6 +154,57 @@ describe("recent graph with jj", function()
   end)
 
   it(
+    "limits ancestors by default and respects a narrow jj log revset on opt-out",
+    harness.in_prepared_repo(function(root)
+      util.system { "jj", "config", "set", "--repo", "revsets.log", vim.json.encode("@") }
+      local repo = state()
+      repo.worktree_root = root
+      config.values.status.recent_commit_count = 2
+
+      local function commits()
+        log.meta.update(repo)
+        return vim.tbl_filter(function(item)
+          return item.commit_id ~= nil
+        end, repo.recent.items)
+      end
+
+      local rows = commits()
+      assert.are.equal(2, #rows)
+      assert.is_true(rows[1].current_working_copy)
+      assert.are.equal("initial commit", rows[2].description)
+
+      config.values.status.recent_commit_revset = ""
+      assert.are.equal(1, #commits())
+    end)
+  )
+
+  it(
+    "shows the trunk tip without pulling in its separate history",
+    harness.in_prepared_repo(function(root)
+      util.system { "jj", "describe", "-m", "intermediate" }
+      util.system { "jj", "new", "-m", "trunk tip" }
+      util.system { "jj", "bookmark", "create", "upstream" }
+      util.system { "jj", "new", "main", "-m", "working copy" }
+      util.system { "jj", "config", "set", "--repo", 'revset-aliases."trunk()"', "upstream" }
+
+      local repo = state()
+      repo.worktree_root = root
+      log.meta.update(repo)
+
+      local subjects = {}
+      for _, item in ipairs(repo.recent.items) do
+        if item.commit_id then
+          table.insert(subjects, item.description)
+        end
+      end
+      assert.is_true(vim.tbl_contains(subjects, "working copy"))
+      assert.is_true(vim.tbl_contains(subjects, "initial commit"))
+      assert.is_true(vim.tbl_contains(subjects, "trunk tip"))
+      assert.is_false(vim.tbl_contains(subjects, "intermediate"))
+    end)
+  )
+
+  it(
     "keeps commit rows when the configured log node contains an opening brace",
     harness.in_prepared_repo(function(root)
       util.system { "jj", "config", "set", "--repo", "templates.log_node", vim.json.encode('"{"') }
@@ -177,7 +231,7 @@ describe("recent graph with jj", function()
       local original = vim.trim(util.system { "jj", "log", "--no-graph", "-r", "@", "-T", "commit_id" })
       util.system { "jj", "describe", "-m", "rewritten variant" }
       util.system { "jj", "new", original }
-      util.system { "jj", "config", "set", "--repo", "revsets.log", "all()" }
+      config.values.status.recent_commit_revset = "all()"
 
       local function check_variants(items)
         local variants = {}

@@ -450,7 +450,10 @@ function meta.update(state)
     with_graph and '"\\x1e" ++ ' .. template or template,
   }
   if with_graph then
-    -- Keep jj's default revset and topology, including branches outside @'s ancestry.
+    local revset = config.values.status.recent_commit_revset
+    if revset and revset ~= "" then
+      vim.list_extend(command, { "-r", revset })
+    end
     -- The structured template must stay on one line per commit even if the user wraps logs.
     vim.list_extend(command, { "--config=ui.log-word-wrap=false", "--limit", tostring(limit) })
   else
